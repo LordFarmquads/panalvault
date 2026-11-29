@@ -436,6 +436,32 @@
           </div>
           <button type="button" id="optimize-covers-btn" onclick="optimizeExistingCovers()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-pink-400 text-xs font-bold rounded-lg border border-slate-700"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Optimize</button>
         </div>
+
+        <div class="p-3 bg-comic-bg rounded-xl border border-comic-border flex items-center justify-between">
+          <div>
+            <h4 class="text-xs font-bold text-white">Export / Import JSON Backup</h4>
+            <p class="text-[11px] text-slate-400">Save a full backup file or restore from a previous export</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="exportJSON()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-comic-blue text-xs font-bold rounded-lg border border-slate-700">Export</button>
+            <label class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold rounded-lg border border-slate-700 cursor-pointer">
+              Import
+              <input type="file" accept=".json" onchange="importJSON(event)" class="hidden">
+            </label>
+          </div>
+        </div>
+
+        <div class="p-3 bg-comic-bg rounded-xl border border-comic-border flex items-center justify-between">
+          <div>
+            <h4 class="text-xs font-bold text-white">Export Spreadsheet (CSV)</h4>
+            <p class="text-[11px] text-slate-400">Download your ratings, characters, and arcs for Excel or Google Sheets</p>
+          </div>
+          <button type="button" onclick="exportCSV()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-comic-gold text-xs font-bold rounded-lg border border-slate-700">Export CSV</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Character Standardizer Modal -->
   <div id="standardize-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-comic-card w-full max-w-2xl rounded-2xl border border-comic-border shadow-2xl p-6 my-8 max-h-[90vh] overflow-y-auto">
@@ -1886,6 +1912,81 @@
       window.renderAnalyticsRows(key);
     };
 
+    window.startInlineAnalyticsEdit = function(key, rowIdx, encodedOldName) {
+      const oldName = decodeURIComponent(encodedOldName);
+      const cell = document.getElementById('analytics-name-cell-' + key + '-' + rowIdx);
+      if (!cell) return;
+
+      const allNames = getAnalyticsDataset(key).map(function(r) { return r.name; });
+      const datalistId = 'inline-dl-' + key + '-' + rowIdx;
+
+      cell.innerHTML =
+        '<div class="flex items-center gap-1.5" onclick="event.stopPropagation()">' +
+          '<input type="text" id="inline-edit-input-' + key + '-' + rowIdx + '" list="' + datalistId + '" value="' + oldName.replace(/"/g, '&quot;') + '" ' +
+            'onkeydown="if(event.key===\'Enter\'){event.preventDefault();commitInlineAnalyticsEdit(\'' + key + '\', ' + rowIdx + ', \'' + encodedOldName + '\');}else if(event.key===\'Escape\'){window.renderAnalyticsRows(\'' + key + '\');}" ' +
+            'class="w-full min-w-[180px] bg-slate-900 border border-comic-cyan rounded-lg px-2.5 py-1 text-xs font-bold text-white focus:outline-none">' +
+          '<datalist id="' + datalistId + '">' +
+            allNames.map(function(n) { return '<option value="' + n.replace(/"/g, '&quot;') + '">'; }).join('') +
+          '</datalist>' +
+          '<button type="button" onclick="commitInlineAnalyticsEdit(\'' + key + '\', ' + rowIdx + ', \'' + encodedOldName + '\')" class="px-2.5 py-1 bg-comic-cyan hover:bg-cyan-400 text-slate-950 font-bold text-[11px] rounded-lg whitespace-nowrap">Save</button>' +
+          '<button type="button" onclick="window.renderAnalyticsRows(\'' + key + '\')" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] rounded-lg">Cancel</button>' +
+        '</div>';
+
+      const inp = document.getElementById('inline-edit-input-' + key + '-' + rowIdx);
+      if (inp) {
+        inp.focus();
+        inp.select();
+      }
+    };
+
+    window.commitInlineAnalyticsEdit = function(key, rowIdx, encodedOldName) {
+      const oldName = decodeURIComponent(encodedOldName);
+      const inp = document.getElementById('inline-edit-input-' + key + '-' + rowIdx);
+      if (!inp) return;
+
+      const rawNew = inp.value.trim();
+      const newName = key === 'chars' ? cleanCharacterSpacing(rawNew) : rawNew;
+
+      if (!newName || newName === oldName) {
+        window.renderAnalyticsRows(key);
+        return;
+      }
+
+      let updatedCount = 0;
+      const updatedComics = vaultComics.map(function(comic) {
+        if (key === 'chars') {
+          const chars = getComicCharacters(comic);
+          if (!chars.includes(oldName)) return comic;
+          const nextChars = [];
+          chars.forEach(function(ch) {
+            const mapped = (ch === oldName) ? newName : ch;
+            if (mapped && !nextChars.includes(mapped)) {
+              nextChars.push(mapped);
+            }
+          });
+          updatedCount++;
+          return Object.assign({}, comic, { characterFamily: nextChars.join(', ') });
+        } else if (key === 'series') {
+          const curTitle = (comic.title && comic.title.trim()) ? comic.title.trim() : 'Uncategorized';
+          if (curTitle !== oldName) return comic;
+          updatedCount++;
+          return Object.assign({}, comic, { title: newName });
+        } else {
+          const curArc = (comic.storyArc && comic.storyArc.trim()) ? comic.storyArc.trim() : 'Uncategorized';
+          if (curArc !== oldName) return comic;
+          updatedCount++;
+          return Object.assign({}, comic, { storyArc: newName });
+        }
+      });
+
+      if (updatedCount > 0) {
+        saveComicsToStorage(updatedComics);
+        window.showToast('Updated "' + oldName + '" → "' + newName + '" across ' + updatedCount + ' issue(s)!', false);
+      } else {
+        window.renderAnalyticsRows(key);
+      }
+    };
+
     function getAnalyticsDataset(key) {
       const groups = {};
       if (key === 'chars') {
@@ -1941,9 +2042,15 @@
       const showAll = analyticsState[key].showAll;
       const visible = showAll ? filtered : filtered.slice(0, 10);
 
-      tbody.innerHTML = visible.map(function(row) {
-        return '<tr class="hover:bg-slate-900/50">' +
-          '<td class="p-2.5 font-bold text-white">' + row.name + '</td>' +
+      tbody.innerHTML = visible.map(function(row, idx) {
+        const encodedName = encodeURIComponent(row.name);
+        return '<tr class="hover:bg-slate-900/50 group">' +
+          '<td id="analytics-name-cell-' + key + '-' + idx + '" class="p-2.5 font-bold text-white">' +
+            '<button type="button" onclick="startInlineAnalyticsEdit(\'' + key + '\', ' + idx + ', \'' + encodedName + '\')" title="Click to rename across all issues" class="text-left hover:text-comic-cyan transition flex items-center gap-1.5">' +
+              '<span>' + row.name + '</span>' +
+              '<i class="fa-solid fa-pen text-[10px] text-slate-500 group-hover:text-comic-cyan transition"></i>' +
+            '</button>' +
+          '</td>' +
           '<td class="p-2.5 text-slate-400">' + row.count + '</td>' +
           '<td class="p-2.5 font-bold text-pink-400">' + row.avgCover + ' ★</td>' +
           '<td class="p-2.5 font-bold text-blue-400">' + row.avgArt + ' ★</td>' +
