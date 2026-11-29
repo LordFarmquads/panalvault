@@ -286,11 +286,12 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-900/60 p-3 rounded-xl border border-comic-border">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 bg-slate-900/60 p-3 rounded-xl border border-comic-border">
           <div>
             <label class="block text-xs font-bold text-pink-400 uppercase mb-1"><i class="fa-solid fa-user-ninja mr-1"></i> Character(s) / Family (comma-separated)</label>
-            <input type="text" id="input-character" list="datalist-characters" placeholder="e.g., Avengers, Iron Man, Captain America, Thor" class="w-full bg-comic-bg border border-comic-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-comic-accent">
+            <input type="text" id="input-character" list="datalist-characters" oninput="renderFormCharacterChips()" placeholder="e.g., Punisher (Frank Castle), Dagger (Tandy Bowen)" class="w-full bg-comic-bg border border-comic-border rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-comic-accent">
             <datalist id="datalist-characters"></datalist>
+            <div id="form-character-chips" class="flex flex-wrap gap-1.5 mt-2"></div>
           </div>
           <div>
             <label class="block text-xs font-bold text-comic-gold uppercase mb-1"><i class="fa-solid fa-book-bookmark mr-1"></i> Story Arc / Event</label>
@@ -422,29 +423,10 @@
       <div class="space-y-3">
         <div class="p-3 bg-comic-bg rounded-xl border border-comic-border flex items-center justify-between">
           <div>
-            <h4 class="text-xs font-bold text-white">Export JSON Backup</h4>
-            <p class="text-[11px] text-slate-400">Download full collection data with ratings & reviews</p>
+            <h4 class="text-xs font-bold text-white">Standardize & Auto-Correct Characters</h4>
+            <p class="text-[11px] text-slate-400">Merge "Punisher" / "The Punisher" into Alter Ego (Real Name) across all books</p>
           </div>
-          <button type="button" onclick="exportJSON()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-comic-gold text-xs font-bold rounded-lg border border-slate-700"><i class="fa-solid fa-download mr-1"></i> JSON</button>
-        </div>
-
-        <div class="p-3 bg-comic-bg rounded-xl border border-comic-border flex items-center justify-between">
-          <div>
-            <h4 class="text-xs font-bold text-white">Import JSON Backup</h4>
-            <p class="text-[11px] text-slate-400">Restore or load library from JSON backup file</p>
-          </div>
-          <label class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-comic-blue text-xs font-bold rounded-lg border border-slate-700 cursor-pointer">
-            <i class="fa-solid fa-upload mr-1"></i> Import
-            <input type="file" accept=".json" onchange="importJSON(event)" class="hidden">
-          </label>
-        </div>
-
-        <div class="p-3 bg-comic-bg rounded-xl border border-comic-border flex items-center justify-between">
-          <div>
-            <h4 class="text-xs font-bold text-white">Export CSV Spreadsheet</h4>
-            <p class="text-[11px] text-slate-400">Download formatted CSV for Excel / Google Sheets</p>
-          </div>
-          <button type="button" onclick="exportCSV()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 text-xs font-bold rounded-lg border border-slate-700"><i class="fa-solid fa-file-csv mr-1"></i> CSV</button>
+          <button type="button" onclick="closeBackupModal(); openStandardizeModal();" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-comic-cyan text-xs font-bold rounded-lg border border-slate-700"><i class="fa-solid fa-spell-check mr-1"></i> Auto-Fix</button>
         </div>
 
         <div class="p-3 bg-comic-bg rounded-xl border border-comic-border flex items-center justify-between">
@@ -454,10 +436,28 @@
           </div>
           <button type="button" id="optimize-covers-btn" onclick="optimizeExistingCovers()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-pink-400 text-xs font-bold rounded-lg border border-slate-700"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Optimize</button>
         </div>
+  <!-- Character Standardizer Modal -->
+  <div id="standardize-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-md hidden flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-comic-card w-full max-w-2xl rounded-2xl border border-comic-border shadow-2xl p-6 my-8 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-comic-border pb-3 mb-4">
+        <div>
+          <h3 class="text-base font-black text-white flex items-center gap-2">
+            <i class="fa-solid fa-spell-check text-comic-cyan"></i> Smart Character Auto-Correct
+          </h3>
+          <p class="text-[11px] text-slate-400">Automatically matches "The Punisher", "Punisher", spacing, and aliases to your Alter Ego (Real Name) format.</p>
+        </div>
+        <button type="button" onclick="closeStandardizeModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
 
-        <div class="pt-3 border-t border-comic-border flex items-center justify-between gap-2">
-          <button type="button" onclick="restoreDefaults()" class="text-xs text-slate-400 hover:text-white underline">Restore Sample Library</button>
-          <button type="button" onclick="clearAllData()" class="text-xs text-red-400 hover:text-red-300 font-semibold"><i class="fa-solid fa-trash mr-1"></i> Clear All Data</button>
+      <div id="standardize-list-container" class="space-y-3 max-h-[55vh] overflow-y-auto pr-1"></div>
+
+      <div class="flex items-center justify-between pt-4 mt-4 border-t border-comic-border">
+        <span id="standardize-summary-text" class="text-xs text-slate-400"></span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="closeStandardizeModal()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-lg">Cancel</button>
+          <button type="button" id="apply-standardize-btn" onclick="applyCharacterStandardization()" class="px-4 py-2 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white text-xs font-bold rounded-lg shadow-lg">
+            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> Auto-Fix All Issues
+          </button>
         </div>
       </div>
     </div>
@@ -823,9 +823,11 @@
         if (writers.length) document.getElementById('input-writer').value = writers.join(', ');
         if (finalArtists.length) document.getElementById('input-artist').value = finalArtists.join(', ');
 
-        const chars = Array.isArray(detail.characters) ? detail.characters.map(function(c) { return c.name; }).filter(Boolean) : [];
-        if (chars.length) {
-          document.getElementById('input-character').value = chars.join(', ');
+        const rawChars = Array.isArray(detail.characters) ? detail.characters : [];
+        if (rawChars.length) {
+          const formattedChars = await resolveMetronCharactersFormatted(rawChars);
+          document.getElementById('input-character').value = formattedChars.join(', ');
+          renderFormCharacterChips();
         }
 
         const arcs = Array.isArray(detail.arcs) ? detail.arcs.map(function(a) { return a.name; }).filter(Boolean) : [];
@@ -849,7 +851,450 @@
       }
     };
 
+    // --- SMART CHARACTER NORMALIZATION & ALTER EGO FORMATTER ---
+    function cleanCharacterSpacing(str) {
+      return (str || '')
+        .replace(/\s*\(\s*/g, ' (')
+        .replace(/\s*\)\s*/g, ')')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function normalizeAliasKey(rawName) {
+      const cleaned = cleanCharacterSpacing(rawName);
+      const basePart = cleaned.split('(')[0].trim();
+      return basePart
+        .toLowerCase()
+        .replace(/^the\s+/, '')
+        .replace(/[^a-z0-9]/g, '');
+    }
+
+    function extractRealNameKey(rawName) {
+      const match = (rawName || '').match(/\(([^)]+)\)/);
+      if (!match) return '';
+      return match[1]
+        .toLowerCase()
+        .replace(/^(dr|mr|ms|mrs|prof)\.?\s+/g, '')
+        .replace(/[^a-z0-9]/g, '');
+    }
+
+    function buildCanonicalCharacterMap() {
+      const groups = {};
+      const realNameToKey = {};
+
+      vaultComics.forEach(function(c) {
+        getComicCharacters(c).forEach(function(raw) {
+          if (!raw || raw === 'General') return;
+          const cleaned = cleanCharacterSpacing(raw);
+          const key = normalizeAliasKey(cleaned);
+          if (!key) return;
+
+          if (!groups[key]) {
+            groups[key] = { variants: {}, best: cleaned };
+          }
+          groups[key].variants[cleaned] = (groups[key].variants[cleaned] || 0) + 1;
+
+          const realKey = extractRealNameKey(cleaned);
+          if (realKey) {
+            realNameToKey[realKey] = key;
+          }
+        });
+      });
+
+      // Merge standalone real-name entries (e.g. "Frank Castle") into "Punisher (Frank Castle)"
+      Object.keys(groups).forEach(function(key) {
+        if (realNameToKey[key] && realNameToKey[key] !== key && groups[realNameToKey[key]]) {
+          const targetGroup = groups[realNameToKey[key]];
+          Object.keys(groups[key].variants).forEach(function(v) {
+            targetGroup.variants[v] = (targetGroup.variants[v] || 0) + groups[key].variants[v];
+          });
+          delete groups[key];
+        }
+      });
+
+      // Pick best canonical format for each group (prefers "Alter Ego (Real Name)")
+      Object.keys(groups).forEach(function(key) {
+        const variants = Object.keys(groups[key].variants);
+        variants.sort(function(a, b) {
+          const aHasReal = /\([^)]+\)/.test(a) ? 1 : 0;
+          const bHasReal = /\([^)]+\)/.test(b) ? 1 : 0;
+          if (aHasReal !== bHasReal) return bHasReal - aHasReal;
+          const aNoThe = /^the\s+/i.test(a) ? 0 : 1;
+          const bNoThe = /^the\s+/i.test(b) ? 0 : 1;
+          if (aNoThe !== bNoThe) return bNoThe - aNoThe;
+          return groups[key].variants[b] - groups[key].variants[a];
+        });
+        groups[key].best = variants[0];
+      });
+
+      return { groups: groups, realNameToKey: realNameToKey };
+    }
+
+    function matchExistingVaultCharacter(rawName, canonicalData) {
+      const cleaned = cleanCharacterSpacing(rawName);
+      const key = normalizeAliasKey(cleaned);
+      if (canonicalData.groups[key]) {
+        return canonicalData.groups[key].best;
+      }
+      if (canonicalData.realNameToKey[key] && canonicalData.groups[canonicalData.realNameToKey[key]]) {
+        return canonicalData.groups[canonicalData.realNameToKey[key]].best;
+      }
+      return cleaned;
+    }
+
+    async function resolveMetronCharactersFormatted(metronCharObjects) {
+      const canonicalData = buildCanonicalCharacterMap();
+      const results = [];
+
+      for (let i = 0; i < metronCharObjects.length; i++) {
+        const ch = metronCharObjects[i];
+        const rawName = (ch && ch.name ? ch.name : '').trim();
+        if (!rawName) continue;
+
+        const existingMatch = matchExistingVaultCharacter(rawName, canonicalData);
+        if (/\([^)]+\)/.test(existingMatch)) {
+          if (!results.includes(existingMatch)) results.push(existingMatch);
+          continue;
+        }
+
+        // Fetch character detail from Metron (up to first 12 characters) to get Real Name / Alias
+        let formatted = existingMatch;
+        if (ch.id && i < 12) {
+          try {
+            const charDetail = await fetchMetronJson('https://metron.cloud/api/character/' + ch.id + '/');
+            const aliasList = Array.isArray(charDetail.alias) ? charDetail.alias.filter(Boolean) : [];
+            const fullName = (charDetail.name || rawName).trim();
+            if (aliasList.length > 0 && aliasList[0].toLowerCase() !== fullName.toLowerCase()) {
+              formatted = cleanCharacterSpacing(aliasList[0] + ' (' + fullName + ')');
+            }
+          } catch (e) {}
+        }
+
+        if (!results.includes(formatted)) results.push(formatted);
+      }
+
+      return results;
+    }
+
+    window.renderFormCharacterChips = function() {
+      const input = document.getElementById('input-character');
+      const box = document.getElementById('form-character-chips');
+      if (!input || !box) return;
+
+      const list = input.value.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+      if (!list.length) {
+        box.innerHTML = '';
+        return;
+      }
+
+      box.innerHTML = list.map(function(ch, idx) {
+        const hasReal = /\([^)]+\)/.test(ch);
+        return '<span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ' +
+          (hasReal
+            ? 'bg-pink-950/70 text-pink-200 border-pink-700/60'
+            : 'bg-slate-800 text-amber-300 border-amber-700/50') + '">' +
+          '<button type="button" onclick="promptEditCharacterChip(' + idx + ')" title="Click to add or edit (Real Name)" class="hover:underline text-left">' + ch + '</button>' +
+          '<button type="button" onclick="removeFormCharacterChip(' + idx + ')" class="text-slate-400 hover:text-red-400 ml-0.5 font-bold">&times;</button>' +
+        '</span>';
+      }).join('');
+    };
+
+    window.promptEditCharacterChip = function(idx) {
+      const input = document.getElementById('input-character');
+      if (!input) return;
+      const list = input.value.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+      const current = list[idx] || '';
+      const base = current.split('(')[0].trim();
+      const existingReal = (current.match(/\(([^)]+)\)/) || [])[1] || '';
+
+      const box = document.getElementById('form-character-chips');
+      if (!box) return;
+      box.innerHTML =
+        '<div class="w-full flex items-center gap-1.5 bg-comic-bg p-1.5 rounded-lg border border-comic-cyan/60 mt-1">' +
+          '<span class="text-[11px] font-bold text-pink-300 pl-1">' + base + ' (</span>' +
+          '<input type="text" id="chip-realname-edit" value="' + existingReal.replace(/"/g, '&quot;') + '" placeholder="Real Name..." onkeydown="if(event.key===\'Enter\'){event.preventDefault();saveCharacterChipEdit(' + idx + ');}" class="flex-1 bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-xs text-white focus:outline-none focus:border-comic-cyan">' +
+          '<span class="text-[11px] font-bold text-pink-300">)</span>' +
+          '<button type="button" onclick="saveCharacterChipEdit(' + idx + ')" class="px-2 py-0.5 bg-comic-cyan text-slate-950 font-bold text-[11px] rounded">OK</button>' +
+        '</div>';
+      const editField = document.getElementById('chip-realname-edit');
+      if (editField) editField.focus();
+    };
+
+    window.saveCharacterChipEdit = function(idx) {
+      const input = document.getElementById('input-character');
+      const editField = document.getElementById('chip-realname-edit');
+      if (!input || !editField) return;
+      const list = input.value.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+      const base = (list[idx] || '').split('(')[0].trim();
+      const realVal = editField.value.trim();
+      list[idx] = realVal ? cleanCharacterSpacing(base + ' (' + realVal + ')') : base;
+      input.value = list.join(', ');
+      renderFormCharacterChips();
+    };
+
+    window.removeFormCharacterChip = function(idx) {
+      const input = document.getElementById('input-character');
+      if (!input) return;
+      const list = input.value.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+      list.splice(idx, 1);
+      input.value = list.join(', ');
+      renderFormCharacterChips();
+    };
+
+    window.openStandardizeModal = function() {
+      const modal = document.getElementById('standardize-modal');
+      const listContainer = document.getElementById('standardize-list-container');
+      const summaryEl = document.getElementById('standardize-summary-text');
+      if (!modal || !listContainer) return;
+
+      const canonicalData = buildCanonicalCharacterMap();
+      const keys = Object.keys(canonicalData.groups);
+
+      // Find all groups that either have multiple inconsistent spellings OR lack "(Real Name)"
+      const actionableGroups = keys.map(function(k) {
+        const g = canonicalData.groups[k];
+        const variantList = Object.keys(g.variants);
+        const totalMentions = variantList.reduce(function(sum, v) { return sum + g.variants[v]; }, 0);
+        const hasMismatch = variantList.length > 1 || variantList[0] !== g.best;
+        const missingRealName = !/\([^)]+\)/.test(g.best);
+        return {
+          key: k,
+          variants: variantList,
+          best: g.best,
+          totalMentions: totalMentions,
+          hasMismatch: hasMismatch,
+          missingRealName: missingRealName
+        };
+      }).filter(function(item) {
+        return item.hasMismatch || item.missingRealName;
+      }).sort(function(a, b) {
+        if (a.hasMismatch !== b.hasMismatch) return b.hasMismatch - a.hasMismatch;
+        return b.totalMentions - a.totalMentions;
+      });
+
+      if (!actionableGroups.length) {
+        listContainer.innerHTML =
+          '<div class="p-8 text-center bg-comic-bg rounded-xl border border-comic-border">' +
+            '<i class="fa-solid fa-circle-check text-2xl text-emerald-400 mb-2"></i>' +
+            '<h4 class="text-sm font-bold text-white">All Characters Are Standardized!</h4>' +
+            '<p class="text-xs text-slate-400 mt-1">Every character in your vault already uses consistent Alter Ego (Real Name) formatting.</p>' +
+          '</div>';
+        if (summaryEl) summaryEl.textContent = '0 inconsistencies found';
+      } else {
+        const autoFixCount = actionableGroups.filter(function(g) { return g.hasMismatch; }).length;
+        if (summaryEl) {
+          summaryEl.textContent = autoFixCount + ' auto-merge group(s) ready • ' + actionableGroups.length + ' total editable';
+        }
+
+        listContainer.innerHTML = actionableGroups.map(function(g, idx) {
+          const badge = g.hasMismatch
+            ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-950 text-comic-gold border border-amber-700/60">Auto-Merge (' + g.variants.length + ' variants)</span>'
+            : '<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">Needs (Real Name)</span>';
+
+          return '<div class="bg-comic-bg p-3 rounded-xl border ' + (g.hasMismatch ? 'border-comic-cyan/50' : 'border-comic-border') + ' flex flex-col sm:flex-row sm:items-center justify-between gap-3">' +
+            '<div class="flex-1 min-w-0">' +
+              '<div class="flex items-center gap-2 mb-1">' +
+                badge +
+                '<span class="text-[11px] text-slate-400">' + g.totalMentions + ' issue(s)</span>' +
+              '</div>' +
+              '<div class="flex flex-wrap gap-1">' +
+                g.variants.map(function(v) {
+                  return '<span class="text-[11px] px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700">' + v + '</span>';
+                }).join('') +
+              '</div>' +
+            '</div>' +
+            '<div class="sm:w-64 flex-shrink-0">' +
+              '<label class="block text-[10px] font-bold text-comic-cyan uppercase mb-1">Standardized Format</label>' +
+              '<input type="text" data-std-key="' + g.key + '" value="' + g.best.replace(/"/g, '&quot;') + '" class="std-target-input w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-comic-cyan">' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
+
+      modal.classList.remove('hidden');
+    };
+
+    window.closeStandardizeModal = function() {
+      const modal = document.getElementById('standardize-modal');
+      if (modal) modal.classList.add('hidden');
+    };
+
+    window.applyCharacterStandardization = function() {
+      const inputs = document.querySelectorAll('.std-target-input');
+      const canonicalData = buildCanonicalCharacterMap();
+      const customOverrides = {};
+
+      inputs.forEach(function(inp) {
+        const key = inp.getAttribute('data-std-key');
+        const val = cleanCharacterSpacing(inp.value);
+        if (key && val) {
+          customOverrides[key] = val;
+        }
+      });
+
+      let updatedIssuesCount = 0;
+      const updatedComics = vaultComics.map(function(comic) {
+        if (!comic.characterFamily) return comic;
+        const originalList = getComicCharacters(comic);
+        const mappedList = [];
+
+        originalList.forEach(function(raw) {
+          if (raw === 'General') {
+            if (!mappedList.includes('General')) mappedList.push('General');
+            return;
+          }
+          const cleaned = cleanCharacterSpacing(raw);
+          let key = normalizeAliasKey(cleaned);
+          if (canonicalData.realNameToKey[key]) {
+            key = canonicalData.realNameToKey[key];
+          }
+          const resolved = customOverrides[key] || (canonicalData.groups[key] ? canonicalData.groups[key].best : cleaned);
+          if (resolved && !mappedList.includes(resolved)) {
+            mappedList.push(resolved);
+          }
+        });
+
+        const newCharStr = mappedList.join(', ');
+        if (newCharStr !== comic.characterFamily) {
+          updatedIssuesCount++;
+          return Object.assign({}, comic, { characterFamily: newCharStr });
+        }
+        return comic;
+      });
+
+      closeStandardizeModal();
+      if (updatedIssuesCount > 0) {
+        saveComicsToStorage(updatedComics);
+        window.showToast('Standardized characters across ' + updatedIssuesCount + ' comic issue(s)!', false);
+      } else {
+        window.showToast('No changes needed — your characters are already standardized!', false);
+      }
+    };
+
     // --- HELPER FUNCTIONS ---
+    function buildVaultCharacterAliasMap() {
+      const map = {};
+      vaultComics.forEach(function(c) {
+        getComicCharacters(c).forEach(function(fullEntry) {
+          if (fullEntry === 'General') return;
+          const match = fullEntry.match(/^([^(]+)\(([^)]+)\)$/);
+          if (match) {
+            const alterEgo = match[1].trim().toLowerCase();
+            const realName = match[2].trim().toLowerCase();
+            const normalizedDisplay = match[1].trim() + ' (' + match[2].trim() + ')';
+            if (alterEgo) map[alterEgo] = normalizedDisplay;
+            if (realName) map[realName] = normalizedDisplay;
+            map[fullEntry.toLowerCase()] = normalizedDisplay;
+          } else {
+            map[fullEntry.toLowerCase()] = fullEntry;
+          }
+        });
+      });
+      return map;
+    }
+
+    async function formatMetronCharacters(charObjects) {
+      const vaultMap = buildVaultCharacterAliasMap();
+      const results = await Promise.all(charObjects.map(async function(c) {
+        const rawName = (c && c.name ? c.name : '').trim();
+        if (!rawName) return '';
+
+        // 1. Check if the user already has this character formatted in their vault
+        const lowerRaw = rawName.toLowerCase();
+        if (vaultMap[lowerRaw] && vaultMap[lowerRaw].includes('(')) {
+          return vaultMap[lowerRaw];
+        }
+
+        // 2. If Metron already includes parentheses, normalize spacing
+        if (rawName.includes('(') && rawName.includes(')')) {
+          return rawName.replace(/\s*\(/, ' (').trim();
+        }
+
+        // 3. Otherwise look up the character's alias / real name from Metron
+        if (c.id) {
+          try {
+            const charDetail = await fetchMetronJson('https://metron.cloud/api/character/' + c.id + '/');
+            const officialName = (charDetail.name || rawName).trim();
+            const aliases = Array.isArray(charDetail.alias) ? charDetail.alias.map(function(a) { return a.trim(); }).filter(Boolean) : [];
+
+            if (aliases.length > 0) {
+              const primaryAlias = aliases[0];
+              if (primaryAlias.toLowerCase() !== officialName.toLowerCase()) {
+                // If Metron listed the real name as primary (e.g., "Tandy Bowen") and alias as "Dagger"
+                if (officialName.toLowerCase() === lowerRaw) {
+                  return primaryAlias + ' (' + officialName + ')';
+                }
+                // Otherwise rawName is the alter ego and officialName is the real name
+                return rawName + ' (' + officialName + ')';
+              }
+            }
+          } catch (e) {
+            // Fall back to rawName if individual character lookup fails
+          }
+        }
+
+        return vaultMap[lowerRaw] || rawName;
+      }));
+
+      // Deduplicate while preserving order
+      const seen = new Set();
+      return results.filter(function(item) {
+        if (!item) return false;
+        const key = item.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+
+    window.renderCharacterChips = function() {
+      const input = document.getElementById('input-character');
+      const box = document.getElementById('character-chips-preview');
+      if (!input || !box) return;
+
+      const items = input.value.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+      if (!items.length) {
+        box.innerHTML = '';
+        return;
+      }
+
+      box.innerHTML = items.map(function(item, idx) {
+        const hasParen = item.includes('(') && item.includes(')');
+        return '<span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ' +
+          (hasParen
+            ? 'bg-pink-950/70 text-pink-200 border-pink-700/60'
+            : 'bg-slate-800 text-slate-300 border-slate-600') + '">' +
+          '<button type="button" onclick="editCharacterChip(' + idx + ')" title="Click to add/edit Alter Ego (Real Name)" class="hover:underline text-left">' + item + '</button>' +
+          '<button type="button" onclick="removeCharacterChip(' + idx + ')" title="Remove character" class="text-slate-400 hover:text-red-400 ml-0.5"><i class="fa-solid fa-xmark text-[10px]"></i></button>' +
+        '</span>';
+      }).join('');
+    };
+
+    window.editCharacterChip = function(idx) {
+      const input = document.getElementById('input-character');
+      if (!input) return;
+      const items = input.value.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+      const current = items[idx];
+      if (!current) return;
+
+      const suggestion = current.includes('(') ? current : current + ' (Real Name)';
+      const updated = prompt('Format character as Alter Ego (Real Name):', suggestion);
+      if (updated !== null && updated.trim()) {
+        items[idx] = updated.trim();
+        input.value = items.join(', ');
+        renderCharacterChips();
+      }
+    };
+
+    window.removeCharacterChip = function(idx) {
+      const input = document.getElementById('input-character');
+      if (!input) return;
+      const items = input.value.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+      items.splice(idx, 1);
+      input.value = items.join(', ');
+      renderCharacterChips();
+    };
+
     function getComicCharacters(comic) {
       if (!comic || !comic.characterFamily) return ['General'];
       const list = comic.characterFamily.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
@@ -1564,6 +2009,16 @@
         buildTableShell('series', 'Series & Comic Runs', '<i class="fa-solid fa-book-open text-comic-accent"></i>', 'Filter series...') +
         buildTableShell('arcs', 'Story Arcs & Events', '<i class="fa-solid fa-book-bookmark text-comic-gold"></i>', 'Filter story arcs...');
 
+      const charsHeader = document.querySelector('#analytics-container > div:first-child > div:first-child > div:last-child');
+      if (charsHeader) {
+        charsHeader.className = 'flex items-center gap-2 w-full sm:w-auto';
+        charsHeader.insertAdjacentHTML('beforeend',
+          '<button type="button" onclick="openStandardizeModal()" title="Auto-merge Punisher / The Punisher and enforce Alter Ego (Real Name)" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-comic-cyan text-xs font-bold rounded-lg border border-slate-700 flex items-center gap-1.5 whitespace-nowrap transition">' +
+            '<i class="fa-solid fa-spell-check"></i> Auto-Fix Names' +
+          '</button>'
+        );
+      }
+
       window.renderAnalyticsRows('chars');
       window.renderAnalyticsRows('series');
       window.renderAnalyticsRows('arcs');
@@ -1641,7 +2096,9 @@
         document.getElementById('modal-title').innerHTML = '<i class="fa-solid fa-plus text-comic-accent"></i> Log New Comic Issue';
       }
 
+      renderCharacterChips();
       updateRatingUI();
+      renderFormCharacterChips();
       document.getElementById('comic-modal').classList.remove('hidden');
     };
 
@@ -1738,7 +2195,7 @@
         id: editId || 'comic-' + Date.now(),
         title: document.getElementById('input-title').value.trim(),
         publisher: document.getElementById('input-publisher').value,
-        characterFamily: document.getElementById('input-character').value.trim(),
+        characterFamily: document.getElementById('input-character').value.split(',').map(function(s) { return cleanCharacterSpacing(s); }).filter(Boolean).join(', '),
         storyArc: document.getElementById('input-story-arc').value.trim(),
         issue: document.getElementById('input-issue').value.trim(),
         volume: document.getElementById('input-volume').value.trim(),
