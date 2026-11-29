@@ -217,6 +217,53 @@
         <button type="button" onclick="closeComicModal()" class="text-slate-400 hover:text-white text-lg"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
+      <!-- Metron Smart Auto-Fill Bar -->
+      <div class="bg-gradient-to-r from-blue-950/60 via-slate-900/90 to-cyan-950/60 border border-comic-blue/40 rounded-xl p-3.5 mb-5 shadow-inner">
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-xs font-extrabold uppercase tracking-wider text-comic-cyan flex items-center gap-1.5">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> Metron Smart Auto-Fill
+          </span>
+          <button type="button" onclick="toggleMetronSettingsInline()" class="text-[11px] text-slate-300 hover:text-white bg-slate-800/90 px-2.5 py-1 rounded-lg border border-slate-700 flex items-center gap-1 transition">
+            <i class="fa-solid fa-gear text-comic-gold"></i> <span id="metron-status-label">API Login</span>
+          </button>
+        </div>
+
+        <!-- Inline Metron Credentials Drawer -->
+        <div id="metron-inline-settings" class="hidden bg-comic-bg/95 border border-comic-border rounded-lg p-3 mb-3 space-y-2.5">
+          <p class="text-[11px] text-slate-400">Enter your free <a href="https://metron.cloud/" target="_blank" class="text-comic-cyan underline">metron.cloud</a> username & password. Saved locally on this device.</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input type="text" id="metron-user-input" placeholder="Metron Username" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-comic-cyan">
+            <input type="password" id="metron-pass-input" placeholder="Metron Password" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-comic-cyan">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-400 uppercase mb-1">Cloudflare Worker / Proxy URL</label>
+            <input type="text" id="metron-proxy-input" placeholder="https://metron-proxy.yourname.workers.dev/?url=" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 focus:outline-none focus:border-comic-cyan">
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <span class="text-[10px] text-slate-500">Include https:// and /?url= at the end.</span>
+            <button type="button" onclick="saveMetronCreds()" class="px-3 py-1 bg-comic-cyan hover:bg-cyan-400 text-slate-950 font-bold text-xs rounded-lg transition">Save Login</button>
+          </div>
+        </div>
+
+        <!-- Search Inputs -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+          <div class="sm:col-span-6">
+            <input type="text" id="metron-search-title" onkeydown="if(event.key==='Enter'){event.preventDefault();searchMetronIssues();}" placeholder="Series Title (e.g., Batman, Saga)" class="w-full bg-comic-bg border border-comic-border rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-comic-cyan">
+          </div>
+          <div class="sm:col-span-3">
+            <input type="text" id="metron-search-issue" onkeydown="if(event.key==='Enter'){event.preventDefault();searchMetronIssues();}" placeholder="Issue # (e.g., 404)" class="w-full bg-comic-bg border border-comic-border rounded-lg px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-comic-cyan">
+          </div>
+          <div class="sm:col-span-3">
+            <button type="button" id="metron-search-btn" onclick="searchMetronIssues()" class="w-full h-full py-2 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white text-xs font-bold rounded-lg shadow flex items-center justify-center gap-1.5 transition">
+              <i class="fa-solid fa-magnifying-glass"></i> Auto-Fill
+            </button>
+          </div>
+        </div>
+
+        <!-- Metron Results Picker -->
+        <div id="metron-results-container" class="hidden mt-3 pt-3 border-t border-comic-border/80"></div>
+      </div>
+
       <form id="comic-form" onsubmit="saveComic(event)" class="space-y-4">
         <input type="hidden" id="edit-id">
 
@@ -519,6 +566,289 @@
       }
     ];
 
+    // --- METRON API INTEGRATION ---
+    function normalizeProxyUrl(rawProxy) {
+      let p = (rawProxy || 'https://corsproxy.io/?').trim();
+      if (!p) return 'https://corsproxy.io/?';
+      if (!/^https?:\/\//i.test(p)) {
+        p = 'https://' + p;
+      }
+      if (p.includes('workers.dev') && !p.includes('?')) {
+        p = p.replace(/\/$/, '') + '/?url=';
+      }
+      return p;
+    }
+
+    function getMetronCreds() {
+      try {
+        const raw = localStorage.getItem('panelvault_metron_creds');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            username: parsed.username || '',
+            password: parsed.password || '',
+            proxy: normalizeProxyUrl(parsed.proxy)
+          };
+        }
+      } catch (e) {}
+      return { username: '', password: '', proxy: 'https://corsproxy.io/?' };
+    }
+
+    function updateMetronStatusUI() {
+      const creds = getMetronCreds();
+      const label = document.getElementById('metron-status-label');
+      const userIn = document.getElementById('metron-user-input');
+      const passIn = document.getElementById('metron-pass-input');
+      const proxyIn = document.getElementById('metron-proxy-input');
+
+      if (userIn) userIn.value = creds.username;
+      if (passIn) passIn.value = creds.password;
+      if (proxyIn) proxyIn.value = creds.proxy;
+
+      if (label) {
+        if (creds.username && creds.password) {
+          label.innerHTML = '<span class="text-emerald-400 font-bold">Connected (' + creds.username + ')</span>';
+        } else {
+          label.textContent = 'Set Up API Login';
+        }
+      }
+    }
+
+    window.toggleMetronSettingsInline = function() {
+      const drawer = document.getElementById('metron-inline-settings');
+      if (!drawer) return;
+      updateMetronStatusUI();
+      drawer.classList.toggle('hidden');
+    };
+
+    window.saveMetronCreds = function() {
+      const username = (document.getElementById('metron-user-input')?.value || '').trim();
+      const password = (document.getElementById('metron-pass-input')?.value || '').trim();
+      const proxy = normalizeProxyUrl(document.getElementById('metron-proxy-input')?.value);
+
+      if (!username || !password) {
+        window.showToast('Please enter both your Metron username and password.', true);
+        return;
+      }
+
+      localStorage.setItem('panelvault_metron_creds', JSON.stringify({
+        username: username,
+        password: password,
+        proxy: proxy
+      }));
+
+      updateMetronStatusUI();
+      const drawer = document.getElementById('metron-inline-settings');
+      if (drawer) drawer.classList.add('hidden');
+      window.showToast('Metron credentials saved!', false);
+    };
+
+    async function fetchMetronJson(endpointUrl) {
+      const creds = getMetronCreds();
+      if (!creds.username || !creds.password) {
+        throw new Error('MISSING_CREDS');
+      }
+
+      const authHeader = 'Basic ' + btoa(creds.username + ':' + creds.password);
+      const proxy = creds.proxy;
+      let finalUrl = endpointUrl;
+
+      if (proxy.includes('{url}')) {
+        finalUrl = proxy.replace('{url}', encodeURIComponent(endpointUrl));
+      } else if (proxy.endsWith('?') || proxy.endsWith('=')) {
+        finalUrl = proxy + encodeURIComponent(endpointUrl);
+      } else if (proxy) {
+        finalUrl = proxy.replace(/\/$/, '') + '/' + endpointUrl;
+      }
+
+      const response = await fetch(finalUrl, {
+        method: 'GET',
+        headers: {
+          'Authorization': authHeader,
+          'Accept': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          throw new Error('Invalid Metron username or password (HTTP 401). Check API Login.');
+        }
+        if (response.status === 403) {
+          throw new Error('Proxy blocked by Metron (HTTP 403). Switch CORS Proxy Prefix to a free Cloudflare Worker URL.');
+        }
+        throw new Error('Metron API error (HTTP ' + response.status + ').');
+      }
+
+      return await response.json();
+    }
+
+    function mapMetronPublisher(rawName) {
+      if (!rawName) return 'Indie';
+      const lower = rawName.toLowerCase();
+      if (lower.includes('marvel')) return 'Marvel';
+      if (lower.includes('dc')) return 'DC';
+      if (lower.includes('image')) return 'Image';
+      if (lower.includes('idw')) return 'IDW';
+      if (lower.includes('boom')) return 'Boom';
+      return 'Indie';
+    }
+
+    window.searchMetronIssues = async function() {
+      const titleInput = document.getElementById('metron-search-title');
+      const issueInput = document.getElementById('metron-search-issue');
+      const resultsBox = document.getElementById('metron-results-container');
+      const btn = document.getElementById('metron-search-btn');
+
+      const creds = getMetronCreds();
+      if (!creds.username || !creds.password) {
+        const drawer = document.getElementById('metron-inline-settings');
+        if (drawer) drawer.classList.remove('hidden');
+        window.showToast('Enter your Metron username & password first to use Auto-Fill.', true);
+        return;
+      }
+
+      const seriesQuery = (titleInput?.value || document.getElementById('input-title')?.value || '').trim();
+      const rawIssue = (issueInput?.value || document.getElementById('input-issue')?.value || '').trim();
+      const issueNum = rawIssue.replace(/^#/, '');
+
+      if (!seriesQuery) {
+        window.showToast('Enter a Series Title to search Metron.', true);
+        if (titleInput) titleInput.focus();
+        return;
+      }
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Searching...';
+      }
+      if (resultsBox) {
+        resultsBox.classList.remove('hidden');
+        resultsBox.innerHTML = '<div class="text-xs text-slate-400 py-3 text-center"><i class="fa-solid fa-spinner fa-spin mr-1.5 text-comic-cyan"></i>Searching Metron database for "' + seriesQuery + (issueNum ? ' #' + issueNum : '') + '"...</div>';
+      }
+
+      try {
+        let apiUrl = 'https://metron.cloud/api/issue/?series_name=' + encodeURIComponent(seriesQuery);
+        if (issueNum) {
+          apiUrl += '&number=' + encodeURIComponent(issueNum);
+        }
+
+        const data = await fetchMetronJson(apiUrl);
+        const results = Array.isArray(data.results) ? data.results : [];
+
+        if (!results.length) {
+          resultsBox.innerHTML = '<div class="text-xs text-slate-400 py-2 text-center">No exact matches found on Metron. Try shortening the series name (e.g., "Batman" instead of "Batman Vol 3").</div>';
+          return;
+        }
+
+        resultsBox.innerHTML =
+          '<div class="flex items-center justify-between mb-2">' +
+            '<span class="text-[11px] font-bold text-slate-300">Select an issue to auto-fill (' + results.length + ' found):</span>' +
+            '<button type="button" onclick="document.getElementById(\'metron-results-container\').classList.add(\'hidden\')" class="text-[11px] text-slate-400 hover:text-white">Hide</button>' +
+          '</div>' +
+          '<div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 max-h-60 overflow-y-auto pr-1">' +
+            results.slice(0, 12).map(function(item) {
+              const cover = item.image || 'https://via.placeholder.com/200x300/1e293b/94a3b8?text=No+Cover';
+              const seriesTitle = (item.series && item.series.name) ? item.series.name : (item.issue || seriesQuery);
+              const volYear = (item.series && item.series.year_began) ? ' (' + item.series.year_began + ')' : '';
+              const numLabel = item.number ? '#' + item.number : '';
+              const coverDate = item.cover_date || '';
+              return '<button type="button" onclick="selectMetronIssue(' + item.id + ', this)" class="bg-comic-bg hover:bg-slate-800 border border-comic-border hover:border-comic-cyan rounded-xl p-2 text-left transition flex flex-col group">' +
+                '<img src="' + cover + '" class="w-full h-28 object-cover rounded-lg mb-1.5 bg-slate-900">' +
+                '<div class="text-[11px] font-bold text-white truncate w-full group-hover:text-comic-cyan">' + seriesTitle + ' ' + numLabel + '</div>' +
+                '<div class="text-[10px] text-slate-400 truncate w-full">' + volYear + (coverDate ? ' • ' + coverDate : '') + '</div>' +
+              '</button>';
+            }).join('') +
+          '</div>';
+      } catch (err) {
+        if (resultsBox) {
+          resultsBox.innerHTML = '<div class="text-xs text-red-400 py-2 px-3 bg-red-950/40 border border-red-900/60 rounded-lg">' +
+            '<i class="fa-solid fa-triangle-exclamation mr-1"></i> ' + err.message +
+          '</div>';
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i> Auto-Fill';
+        }
+      }
+    };
+
+    window.selectMetronIssue = async function(issueId, cardEl) {
+      if (cardEl) {
+        cardEl.style.opacity = '0.6';
+        cardEl.innerHTML = '<div class="h-36 flex flex-col items-center justify-center text-center p-2 text-xs text-comic-cyan"><i class="fa-solid fa-spinner fa-spin text-lg mb-2"></i>Fetching full credits & characters...</div>';
+      }
+
+      try {
+        const detail = await fetchMetronJson('https://metron.cloud/api/issue/' + issueId + '/');
+
+        const seriesName = detail.series && detail.series.name ? detail.series.name : '';
+        if (seriesName) document.getElementById('input-title').value = seriesName;
+
+        const volParts = [];
+        if (detail.series && detail.series.volume) volParts.push('Vol ' + detail.series.volume);
+        if (detail.series && detail.series.year_began) volParts.push('(' + detail.series.year_began + ')');
+        if (volParts.length) document.getElementById('input-volume').value = volParts.join(' ');
+
+        if (detail.number) {
+          const numStr = String(detail.number);
+          document.getElementById('input-issue').value = numStr.startsWith('#') ? numStr : '#' + numStr;
+        }
+
+        const rawPub = (detail.publisher && detail.publisher.name) || (detail.series && detail.series.publisher && detail.series.publisher.name) || '';
+        if (rawPub) {
+          document.getElementById('input-publisher').value = mapMetronPublisher(rawPub);
+        }
+
+        const credits = Array.isArray(detail.credits) ? detail.credits : [];
+        const writers = [];
+        const artists = [];
+        const coverArtists = [];
+
+        credits.forEach(function(cr) {
+          const personName = cr.creator || cr.name || '';
+          if (!personName) return;
+          const roles = Array.isArray(cr.role) ? cr.role.map(function(r) { return (r.name || r || '').toLowerCase(); }) : [];
+          if (roles.some(function(r) { return r.includes('writer') || r.includes('script') || r.includes('plot'); })) {
+            if (!writers.includes(personName)) writers.push(personName);
+          }
+          if (roles.some(function(r) { return r.includes('penciller') || r.includes('artist') || r.includes('illustrator'); })) {
+            if (!artists.includes(personName)) artists.push(personName);
+          } else if (roles.some(function(r) { return r.includes('cover'); })) {
+            if (!coverArtists.includes(personName)) coverArtists.push(personName);
+          }
+        });
+
+        const finalArtists = artists.length ? artists : coverArtists;
+        if (writers.length) document.getElementById('input-writer').value = writers.join(', ');
+        if (finalArtists.length) document.getElementById('input-artist').value = finalArtists.join(', ');
+
+        const chars = Array.isArray(detail.characters) ? detail.characters.map(function(c) { return c.name; }).filter(Boolean) : [];
+        if (chars.length) {
+          document.getElementById('input-character').value = chars.join(', ');
+        }
+
+        const arcs = Array.isArray(detail.arcs) ? detail.arcs.map(function(a) { return a.name; }).filter(Boolean) : [];
+        if (arcs.length) {
+          document.getElementById('input-story-arc').value = arcs.join(', ');
+        }
+
+        if (detail.image) {
+          document.getElementById('input-cover').value = detail.image;
+        }
+
+        if (detail.desc) {
+          document.getElementById('input-synopsis').value = detail.desc.trim();
+        }
+
+        const resultsBox = document.getElementById('metron-results-container');
+        if (resultsBox) resultsBox.classList.add('hidden');
+        window.showToast('Auto-filled ' + seriesName + ' #' + (detail.number || '') + ' from Metron!', false);
+      } catch (err) {
+        window.showToast('Could not load issue details: ' + err.message, true);
+      }
+    };
+
     // --- HELPER FUNCTIONS ---
     function getComicCharacters(comic) {
       if (!comic || !comic.characterFamily) return ['General'];
@@ -562,7 +892,6 @@
         localStorage.setItem('panelvault_comics_v3', JSON.stringify(comics));
         return true;
       } catch (e) {
-        // If full, cache metadata without large base64 cover strings so browser storage never crashes
         try {
           const lightCopy = comics.map(function(c) {
             if (c.coverUrl && c.coverUrl.startsWith('data:image')) {
@@ -807,7 +1136,6 @@
     };
 
     window.renderVault = function() {
-      // Populate Character and Story Arc dropdown filters dynamically
       const charSelect = document.getElementById('character-filter');
       const arcSelect = document.getElementById('arc-filter');
       const currentCharVal = charSelect ? charSelect.value : 'ALL';
@@ -1268,6 +1596,18 @@
 
     window.openComicModal = function(editId) {
       populateAutocompleteDatalists();
+      updateMetronStatusUI();
+
+      const resultsBox = document.getElementById('metron-results-container');
+      if (resultsBox) {
+        resultsBox.classList.add('hidden');
+        resultsBox.innerHTML = '';
+      }
+      const mTitle = document.getElementById('metron-search-title');
+      const mIssue = document.getElementById('metron-search-issue');
+      if (mTitle) mTitle.value = '';
+      if (mIssue) mIssue.value = '';
+
       const form = document.getElementById('comic-form');
       if (form) form.reset();
       document.getElementById('edit-id').value = '';
@@ -1279,10 +1619,12 @@
           document.getElementById('modal-title').innerHTML = '<i class="fa-solid fa-pen-to-square text-comic-accent"></i> Edit Comic Issue';
           document.getElementById('edit-id').value = comic.id;
           document.getElementById('input-title').value = comic.title || '';
+          if (mTitle) mTitle.value = comic.title || '';
           document.getElementById('input-publisher').value = comic.publisher || 'Marvel';
           document.getElementById('input-character').value = comic.characterFamily || '';
           document.getElementById('input-story-arc').value = comic.storyArc || '';
           document.getElementById('input-issue').value = comic.issue || '';
+          if (mIssue) mIssue.value = (comic.issue || '').replace(/^#/, '');
           document.getElementById('input-volume').value = comic.volume || '';
           document.getElementById('input-writer').value = comic.writer || '';
           document.getElementById('input-artist').value = comic.artist || '';
